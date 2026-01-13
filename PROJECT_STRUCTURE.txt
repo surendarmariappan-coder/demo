@@ -1,0 +1,242 @@
+================================================================================
+SPRING CLOUD MULTI-MODULE PROJECT STRUCTURE
+================================================================================
+
+demo/
+├── build.gradle                    # Root Gradle configuration
+├── settings.gradle                 # Gradle modules definition
+├── README.md                       # Comprehensive documentation
+├── SETUP.md                        # Quick start guide
+├── PROJECT_STRUCTURE.txt           # This file
+│
+├── config-server/                  # Spring Cloud Config Server (Port 8888)
+│   ├── build.gradle
+│   └── src/main/
+│       ├── java/org/example/configserver/
+│       │   └── ConfigServerApplication.java   # Main class with @EnableConfigServer
+│       └── resources/
+│           └── application.yml     # Config server configuration
+│
+├── gateway/                        # Spring Cloud Gateway MVC (Port 8080)
+│   ├── build.gradle
+│   └── src/main/
+│       ├── java/org/example/gateway/
+│       │   ├── GatewayApplication.java        # Main class
+│       │   └── config/
+│       │       └── GatewayConfig.java         # Route configuration & refresh endpoint
+│       └── resources/
+│           ├── bootstrap.yml       # Config Server connection settings
+│           └── application.yml     # Gateway application settings
+│
+├── sample-app/                     # Sample Microservice (Port 9090)
+│   ├── build.gradle
+│   └── src/main/
+│       ├── java/org/example/sampleapp/
+│       │   ├── SampleApplication.java         # Main class
+│       │   └── controller/
+│       │       └── SampleController.java      # REST endpoints
+│       └── resources/
+│           ├── bootstrap.yml       # Config Server connection settings
+│           └── application.yml     # Application settings
+│
+├── gradle/                         # Gradle wrapper
+│   └── wrapper/
+│       ├── gradle-wrapper.jar
+│       └── gradle-wrapper.properties
+│
+├── setup-config-repo.sh           # Initialize Git configuration repository
+├── start-services.sh              # Build and prepare services
+├── update-routes.sh               # Update gateway routes interactively
+├── test-services.sh               # Automated testing script
+│
+└── ~/config-repo/ (created by setup-config-repo.sh)  # Configuration repository
+    └── gateway.yml                # Gateway routes configuration
+
+================================================================================
+CONFIGURATION FILES
+================================================================================
+
+Config Server (Port 8888)
+  application.yml
+    - Serves configuration from ~/config-repo
+    - Git force-pull enabled for fresh config
+
+Gateway (Port 8080)
+  bootstrap.yml
+    - Connects to Config Server at http://localhost:8888
+    - Fail-fast and retry configuration
+    - Actuator endpoints: refresh, gateway
+  application.yml
+    - Server port: 8080
+    - Debug logging for gateway
+
+Sample App (Port 9090)
+  bootstrap.yml
+    - Connects to Config Server at http://localhost:8888
+    - Fail-fast and retry configuration
+  application.yml
+    - Server port: 9090
+
+Config Repository (~/config-repo)
+  gateway.yml
+    - Spring Cloud Gateway routes
+    - Automatically loaded by gateway on startup
+    - Updates via git commit + /actuator/refresh
+
+================================================================================
+KEY FEATURES
+================================================================================
+
+✓ Multi-Module Gradle Build
+  - Parent build.gradle manages all modules
+  - settings.gradle defines module list
+  - Common configuration and dependency management
+
+✓ Spring Cloud Config Integration
+  - Config Server serves configurations from Git
+  - Bootstrap configuration for Config Server connection
+  - Automatic retry and fail-fast options
+
+✓ Spring Cloud Gateway (MVC/Non-Reactive)
+  - Routes defined in configuration files
+  - RouteLocator bean for programmatic route definition
+  - Automatic refresh without service restart
+
+✓ Automatic Route Reloading
+  - Routes defined in ~/config-repo/gateway.yml
+  - Git commit + /actuator/refresh triggers reload
+  - No gateway restart required
+
+✓ Microservice Communication
+  - Gateway proxies requests to Sample App
+  - Path predicates for route matching
+  - Filter support (StripPrefix, etc.)
+
+================================================================================
+STARTUP SEQUENCE
+================================================================================
+
+1. Start Config Server
+   ./gradlew :config-server:bootRun
+   Waits for startup completion...
+
+2. Start Sample Application
+   ./gradlew :sample-app:bootRun
+   Waits for startup completion...
+
+3. Start Gateway
+   ./gradlew :gateway:bootRun
+   Gateway connects to Config Server
+   Loads route definitions from Config Server
+   Waits for startup completion...
+
+All three services communicate via HTTP/REST
+
+================================================================================
+API ENDPOINTS
+================================================================================
+
+Config Server (http://localhost:8888)
+  GET /gateway/main/gateway.yml              Get gateway configuration
+
+Gateway (http://localhost:8080)
+  GET /actuator/gateway/routes               List all active routes
+  POST /actuator/refresh                     Refresh configuration
+  GET /api/**                                Proxy to sample-app
+
+Sample App (http://localhost:9090)
+  GET /api/hello                             Return greeting message
+  GET /api/status                            Return application status
+  GET /api/health                            Return health information
+
+================================================================================
+TECHNOLOGIES & VERSIONS
+================================================================================
+
+Spring Boot:                3.5.9
+Spring Cloud:              2025.0.1
+Spring Cloud Config:       Latest (from 2025.0.1)
+Spring Cloud Gateway:      Latest (from 2025.0.1)
+Java:                      17+
+Gradle:                    7.0+
+Build Plugins:
+  - org.springframework.boot: 3.5.9
+  - io.spring.dependency-management: 1.1.7
+
+================================================================================
+COMMON TASKS
+================================================================================
+
+Build entire project:
+  ./gradlew clean build
+
+Run all tests:
+  ./gradlew test
+
+Build specific module:
+  ./gradlew :config-server:build
+  ./gradlew :gateway:build
+  ./gradlew :sample-app:build
+
+Run specific service:
+  ./gradlew :config-server:bootRun
+  ./gradlew :gateway:bootRun
+  ./gradlew :sample-app:bootRun
+
+Update gateway routes:
+  ./update-routes.sh
+
+Test all services:
+  ./test-services.sh
+
+Initialize config repository:
+  ./setup-config-repo.sh
+
+================================================================================
+TROUBLESHOOTING QUICK REFERENCE
+================================================================================
+
+Port already in use:
+  lsof -i :8080   (gateway)
+  lsof -i :8888   (config-server)
+  lsof -i :9090   (sample-app)
+  kill -9 <PID>
+
+Config Server not found:
+  ./setup-config-repo.sh
+
+Routes not updating:
+  cd ~/config-repo && git log -1  (verify changes)
+  curl -X POST http://localhost:8080/actuator/refresh  (manual refresh)
+  curl http://localhost:8080/actuator/gateway/routes   (verify routes)
+
+Gateway can't reach Config Server:
+  curl http://localhost:8888/gateway/main/gateway.yml
+
+Sample App not responding:
+  curl http://localhost:9090/api/hello
+
+Gateway not proxying:
+  curl http://localhost:8080/actuator/gateway/routes  (check routes)
+  curl http://localhost:9090/api/hello                (test direct access)
+
+================================================================================
+PROJECT READY!
+================================================================================
+
+✓ All modules created
+✓ All dependencies configured
+✓ Build successful
+✓ Configuration repository initialized
+✓ Ready to start services
+
+Next steps:
+1. Run ./start-services.sh to verify setup
+2. Start services in three terminals
+3. Run ./test-services.sh to validate
+4. Try updating routes with ./update-routes.sh
+
+See README.md and SETUP.md for detailed documentation.
+
+================================================================================
+

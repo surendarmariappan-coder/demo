@@ -1,0 +1,6 @@
+rootProject.name = 'demo'
+
+include 'config-server'
+include 'gateway'
+include 'sample-app'
+
